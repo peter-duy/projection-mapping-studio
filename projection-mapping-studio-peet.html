@@ -1,0 +1,1632 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>Projection Mapping Studio Peet</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0;background:#000;color:#f4f4f8;overflow:hidden;
+    font-family:ui-sans-serif,-apple-system,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+    user-select:none;-webkit-user-select:none;touch-action:none;
+  }
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:36px}
+  input,select{font:inherit;color:inherit}
+  #stage{position:fixed;inset:0;background:#000;overflow:hidden}
+  #gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+  #outlines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+  #pins{position:absolute;inset:0;pointer-events:none}
+  .pin{
+    position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;
+    pointer-events:auto;touch-action:none;cursor:grab;display:grid;place-items:center;z-index:5;
+  }
+  .pin:active{cursor:grabbing}
+  .pin .dot{
+    width:20px;height:20px;border-radius:50%;background:rgba(10,10,16,.72);
+    border:2px solid rgba(255,255,255,.9);display:grid;place-items:center;
+    font-size:10px;font-weight:700;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.65);
+    transition:transform .12s ease,background .12s ease;
+  }
+  .pin.sel .dot{background:#7c3aed;border-color:#fff;transform:scale(1.18)}
+  .pin.active .dot{background:#a78bfa;transform:scale(1.32)}
+  .pin.dim .dot{width:15px;height:15px;border-color:rgba(255,255,255,.55);color:rgba(255,255,255,.75);font-size:9px}
+  body.playing{cursor:none}
+  body.playing .ui{display:none!important}
+  body.playing #pins,body.playing #outlines{display:none!important}
+
+  /* ---------- top bar ---------- */
+  #topbar{
+    position:fixed;top:0;left:0;right:0;z-index:20;display:flex;align-items:center;gap:6px;
+    padding:calc(8px + env(safe-area-inset-top,0px)) 10px 8px;
+    background:linear-gradient(180deg,rgba(8,8,13,.92),rgba(8,8,13,.72) 78%,transparent);
+  }
+  .tbtn{
+    flex:none;height:38px;min-width:38px;padding:0 10px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.13);font-size:14px;font-weight:600;white-space:nowrap;
+  }
+  .tbtn:hover{background:rgba(255,255,255,.15)}
+  .tbtn.on{background:#7c3aed;border-color:#a78bfa}
+  .tbtn:disabled{opacity:.35;cursor:default}
+  .tbtn .ico{font-size:17px;line-height:1}
+  #projectName{
+    height:38px;min-width:0;flex:1 1 150px;max-width:230px;padding:0 12px;border-radius:10px;
+    background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.13);font-size:14px;font-weight:600;outline:none;
+  }
+  #projectName:focus{border-color:#8b5cf6}
+  #saveState{font-size:11.5px;color:#a7a7b8;white-space:nowrap;min-width:64px}
+  .spacer{flex:1}
+  #playBtn{
+    flex:none;height:40px;padding:0 20px;border-radius:999px;background:#7c3aed;color:#fff;
+    font-size:15px;font-weight:800;letter-spacing:.02em;display:inline-flex;align-items:center;gap:8px;
+    box-shadow:0 4px 22px rgba(124,58,237,.55);white-space:nowrap;
+  }
+  #playBtn:hover{background:#8b5cf6}
+  #playBtn .tri{font-size:13px}
+
+  /* ---------- hint ---------- */
+  #hint{
+    position:fixed;top:calc(58px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:15;
+    background:rgba(14,14,22,.88);border:1px solid rgba(167,139,250,.45);color:#e9e4ff;
+    padding:8px 14px;border-radius:999px;font-size:13px;font-weight:600;white-space:normal;text-align:center;
+    width:max-content;max-width:92vw;pointer-events:none;transition:opacity .4s ease;
+  }
+  #hint.gone{opacity:0}
+
+  /* ---------- inspector panel ---------- */
+  #panel{
+    position:fixed;left:10px;right:10px;z-index:20;
+    bottom:calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:rgba(16,16,24,.93);border:1px solid rgba(255,255,255,.12);border-radius:16px;
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    box-shadow:0 14px 44px rgba(0,0,0,.6);overflow:hidden;
+  }
+  #panelHead{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.08)}
+  #quadList{display:flex;gap:6px;flex-wrap:wrap;flex:1;min-width:0}
+  .qchip{
+    height:34px;padding:0 6px 0 12px;border-radius:999px;display:inline-flex;align-items:center;gap:7px;
+    background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);font-size:13px;font-weight:600;
+  }
+  .qchip.sel{background:#7c3aed;border-color:#a78bfa}
+  .qchip .eye{width:26px;height:26px;min-height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;opacity:.85}
+  .qchip .eye:hover{background:rgba(255,255,255,.18)}
+  .hbtn{height:34px;min-width:36px;padding:0 9px;border-radius:9px;background:rgba(255,255,255,.07);
+    border:1px solid rgba(255,255,255,.11);font-size:13px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
+  .hbtn:hover{background:rgba(255,255,255,.14)}
+  .hbtn.danger:hover{background:rgba(220,38,38,.35)}
+  #panelBody{display:grid;grid-template-columns:minmax(300px,380px) 1fr minmax(220px,280px);gap:0;max-height:248px;overflow-y:auto}
+  #panel.collapsed #panelBody{display:none}
+  #panel.collapsed #panelHead{border-bottom:0}
+  .sec{padding:12px 14px 14px;min-width:0}
+  .sec + .sec{border-left:1px solid rgba(255,255,255,.08)}
+  .sec h3{margin:0 0 9px;font-size:11px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#9d9db0}
+  #builtinGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+  .bchip{border-radius:10px;overflow:hidden;border:2px solid rgba(255,255,255,.12);padding:0;min-height:0;text-align:left;background:#0a0a12}
+  .bchip .thumb{height:34px;display:block}
+  .bchip .blab{display:block;font-size:10px;font-weight:700;padding:3px 5px 4px;color:#e6e6f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bchip.sel{border-color:#8b5cf6;box-shadow:0 0 0 1px #8b5cf6}
+  .thumb-waves{background:radial-gradient(ellipse 90% 70% at 25% 110%,#0ea5e9 0%,transparent 55%),radial-gradient(ellipse 80% 65% at 78% 115%,#2563eb 0%,transparent 55%),repeating-radial-gradient(circle at 30% 120%,transparent 0 7px,rgba(103,232,249,.55) 7px 8px,transparent 8px 15px),linear-gradient(180deg,#050914,#0a1e3f)}
+  .thumb-contour{background:repeating-radial-gradient(circle at 62% 42%,transparent 0 6px,rgba(251,191,36,.75) 6px 7px,transparent 7px 13px),radial-gradient(circle at 62% 42%,#3b1020,#12060d 75%)}
+  .thumb-stars{background:radial-gradient(2px 2px at 22% 30%,#fff,transparent),radial-gradient(2px 2px at 68% 18%,#c4b5fd,transparent),radial-gradient(1.5px 1.5px at 82% 58%,#fff,transparent),radial-gradient(1.5px 1.5px at 40% 72%,#93c5fd,transparent),radial-gradient(2px 2px at 55% 45%,#fff,transparent),radial-gradient(ellipse at 70% 90%,rgba(124,58,237,.5),transparent 60%),linear-gradient(180deg,#030712,#0b1030)}
+  .thumb-flame{background:linear-gradient(180deg,rgba(56,189,248,.95),transparent 26%),linear-gradient(0deg,rgba(37,99,235,.95),transparent 26%),linear-gradient(90deg,rgba(56,189,248,.9),transparent 20%),linear-gradient(270deg,rgba(56,189,248,.9),transparent 20%),#000}
+  .thumb-checker{background:repeating-conic-gradient(#e9d5ff 0% 25%,#2e1065 0% 50%) 0 0/18px 18px}
+  .thumb-spot{background:conic-gradient(from 168deg at 50% -8%,transparent 0deg,rgba(253,224,171,.9) 14deg,transparent 28deg),radial-gradient(ellipse 46% 30% at 50% 88%,rgba(254,243,199,.95),transparent 70%),#050505}
+  .thumb-aurora{background:linear-gradient(115deg,transparent 18%,rgba(52,211,153,.85) 38%,rgba(45,212,191,.55) 52%,rgba(167,139,250,.8) 72%,transparent 90%),linear-gradient(180deg,#020617,#0a1230)}
+  .thumb-rings{background:repeating-radial-gradient(circle at 50% 50%,transparent 0 7px,rgba(34,211,238,.8) 7px 9px,transparent 9px 16px),#020b14}
+  .thumb-solid{background:linear-gradient(135deg,#7c3aed,#db2777)}
+  .thumb-grid{background:repeating-linear-gradient(0deg,transparent 0 9px,rgba(74,222,128,.65) 9px 10px),repeating-linear-gradient(90deg,transparent 0 9px,rgba(74,222,128,.65) 9px 10px),#020a04}
+  #uploadBtn{
+    width:100%;margin-top:9px;height:42px;border-radius:11px;border:1.5px dashed rgba(167,139,250,.65);
+    background:rgba(124,58,237,.14);font-size:14px;font-weight:700;color:#ddd0ff;
+    display:flex;align-items:center;justify-content:center;gap:8px;
+  }
+  #uploadBtn:hover{background:rgba(124,58,237,.28)}
+  #mediaInfo{display:none;margin-top:9px;font-size:12.5px;color:#c9c9d8;line-height:1.45}
+  #mediaInfo.show{display:block}
+  #mediaInfo .fname{font-weight:700;color:#fff;word-break:break-all}
+  #mediaInfo .row{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap}
+  .sliders{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}
+  .srow{display:flex;align-items:center;gap:9px;min-height:36px}
+  .srow label{width:74px;flex:none;font-size:12.5px;font-weight:600;color:#c9c9d8}
+  .srow output{width:42px;flex:none;text-align:right;font-size:12px;color:#9d9db0;font-variant-numeric:tabular-nums}
+  .srow input[type=range]{flex:1;min-width:0;height:36px;accent-color:#8b5cf6;cursor:pointer}
+  .frow{display:flex;align-items:center;gap:9px;min-height:38px}
+  .frow label{width:74px;flex:none;font-size:12.5px;font-weight:600;color:#c9c9d8}
+  .frow select{flex:1;min-width:0;height:36px;border-radius:9px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);padding:0 8px;font-size:13.5px}
+  .frow input[type=color]{width:52px;height:36px;border:1px solid rgba(255,255,255,.2);border-radius:9px;background:none;padding:2px;cursor:pointer}
+  .btnrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .btnrow .hbtn{flex:1}
+  .hbtn.on{background:#7c3aed;border-color:#a78bfa}
+
+  /* ---------- menus / modal / toast ---------- */
+  #projectMenu{
+    position:fixed;top:calc(54px + env(safe-area-inset-top,0px));right:10px;z-index:30;width:min(320px,calc(100vw - 20px));
+    background:rgba(18,18,27,.97);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:10px;
+    box-shadow:0 18px 50px rgba(0,0,0,.65);display:none;
+  }
+  #projectMenu.show{display:block}
+  #projectMenu h3{margin:2px 4px 8px;font-size:11px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#9d9db0}
+  .proj{display:flex;align-items:center;gap:6px;padding:4px;border-radius:10px}
+  .proj:hover{background:rgba(255,255,255,.06)}
+  .proj .pname{flex:1;min-width:0;text-align:left;font-size:14px;font-weight:600;padding:6px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .proj.cur .pname{color:#c4b5fd}
+  .proj .pmeta{font-size:11px;color:#8b8b9e;white-space:nowrap}
+  .menu-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:9px}
+  .menu-actions .hbtn{height:38px}
+  #help{
+    position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.72);display:none;place-items:center;padding:18px;
+  }
+  #help.show{display:grid}
+  #helpCard{
+    width:min(520px,100%);max-height:min(82vh,760px);overflow-y:auto;background:#14141f;border:1px solid rgba(255,255,255,.15);
+    border-radius:18px;padding:22px 22px 18px;box-shadow:0 24px 70px rgba(0,0,0,.7);
+  }
+  #helpCard h2{margin:0 0 4px;font-size:20px}
+  #helpCard p{margin:8px 0;font-size:14.5px;line-height:1.55;color:#d5d5e2}
+  #helpCard ol{margin:10px 0;padding-left:22px;font-size:14.5px;line-height:1.65;color:#d5d5e2}
+  #helpCard b{color:#fff}
+  #helpCard .keys{font-size:13px;color:#a7a7b8;line-height:1.7}
+  #helpClose{width:100%;height:44px;margin-top:14px;border-radius:12px;background:#7c3aed;font-weight:800;font-size:15px}
+  #toast{
+    position:fixed;left:50%;transform:translateX(-50%) translateY(8px);z-index:35;opacity:0;pointer-events:none;
+    bottom:calc(20px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:rgba(20,20,30,.95);border:1px solid rgba(167,139,250,.5);color:#fff;
+    padding:10px 16px;border-radius:999px;font-size:13.5px;font-weight:600;max-width:92vw;text-align:center;
+    transition:opacity .25s ease,transform .25s ease;
+  }
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  body.panel-open #toast{bottom:calc(282px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  .hidden-file{display:none}
+
+  @media (max-width:900px){
+    #panelBody{grid-template-columns:1fr 1fr;max-height:44vh}
+    .sec:nth-child(3){grid-column:1/-1;border-left:0;border-top:1px solid rgba(255,255,255,.08)}
+    #saveState{display:none}
+  }
+  @media (max-width:620px){
+    #topbar{gap:5px;padding-left:8px;padding-right:8px}
+    .tbtn{padding:0 7px;min-width:36px}
+    .desk-only{display:none!important}
+    #fsBtn{display:none} /* Play goes fullscreen itself */
+    #helpBtn{display:none} /* lives in the projects menu on phones */
+    .spacer{display:none}
+    #projectName{flex-basis:40px;padding:0 9px;font-size:13px}
+    #playBtn{padding:0 14px}
+    .qchip{font-size:12.5px;padding-left:9px}
+    .hbtn{min-width:34px;padding:0 7px}
+    #panel{left:8px;right:8px;bottom:calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #panelBody{grid-template-columns:1fr;max-height:min(42vh,252px)}
+    .sec + .sec{border-left:0;border-top:1px solid rgba(255,255,255,.08)}
+    #builtinGrid{grid-template-columns:repeat(5,1fr)}
+    .sliders{grid-template-columns:1fr}
+    #hint{font-size:12px;top:calc(56px + env(safe-area-inset-top,0px))}
+    body.panel-open #toast{bottom:calc(52vh + 16px)}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .pin .dot,#toast,#hint{transition:none}
+  }
+</style>
+</head>
+<body>
+<div id="stage" aria-label="Projection canvas. Drag corner pins to align each quad to a real frame.">
+  <canvas id="gl"></canvas>
+  <svg id="outlines" aria-hidden="true"></svg>
+  <div id="pins"></div>
+</div>
+
+<header id="topbar" class="ui">
+  <button class="tbtn" id="addBtn" title="Add a quad (double-tap empty space works too)"><span class="ico">＋</span>Quad</button>
+  <button class="tbtn desk-only" id="dupBtn" title="Duplicate selected quad"><span class="ico">⧉</span></button>
+  <button class="tbtn desk-only" id="delBtn" title="Delete selected quad"><span class="ico">🗑</span></button>
+  <button class="tbtn desk-only" id="undoBtn" title="Undo (Ctrl+Z)"><span class="ico">↶</span></button>
+  <button class="tbtn desk-only" id="redoBtn" title="Redo (Ctrl+Shift+Z)"><span class="ico">↷</span></button>
+  <button class="tbtn on" id="snapBtn" title="Snap corners to grid, edges and other corners" aria-pressed="true">🧲<span class="desk-only">&nbsp;Snap</span></button>
+  <input id="projectName" value="My first frame" maxlength="60" aria-label="Project name" autocomplete="off">
+  <span id="saveState" title="Layout autosaves on this device">Saved ✓</span>
+  <div class="spacer"></div>
+  <button class="tbtn" id="projectsBtn" title="Projects: open, export, import"><span class="ico">🗂</span></button>
+  <button class="tbtn" id="helpBtn" title="How mapping works"><span class="ico">?</span></button>
+  <button class="tbtn" id="fsBtn" title="Fullscreen"><span class="ico">⛶</span></button>
+  <button id="playBtn" title="Play: hide all controls for projection. Tap or press Esc to exit."><span class="tri">▶</span>Play</button>
+</header>
+
+<div id="hint" class="ui">Drag the purple pins to your frame corners</div>
+
+<section id="panel" class="ui" aria-label="Selected quad controls">
+  <div id="panelHead">
+    <div id="quadList"></div>
+    <button class="hbtn" id="dupBtn2" title="Duplicate selected quad">⧉<span class="desk-only">&nbsp;Copy</span></button>
+    <button class="hbtn danger" id="delBtn2" title="Delete selected quad">🗑</button>
+    <button class="hbtn" id="collapseBtn" title="Collapse panel to reach pins underneath" aria-expanded="true">▾</button>
+  </div>
+  <div id="panelBody">
+    <div class="sec">
+      <h3>Visual</h3>
+      <div id="builtinGrid"></div>
+      <button id="uploadBtn">⬆&nbsp; Upload video / image</button>
+      <div id="mediaInfo"></div>
+    </div>
+    <div class="sec">
+      <h3>Motion &amp; color</h3>
+      <div class="sliders">
+        <div class="srow"><label for="sSpeed">Speed</label><input type="range" id="sSpeed" min="0" max="3" step="0.05"><output id="oSpeed"></output></div>
+        <div class="srow"><label for="sScale">Scale</label><input type="range" id="sScale" min="0.25" max="3" step="0.01"><output id="oScale"></output></div>
+        <div class="srow"><label for="sRot">Rotation</label><input type="range" id="sRot" min="-180" max="180" step="1"><output id="oRot"></output></div>
+        <div class="srow"><label for="sHue">Hue</label><input type="range" id="sHue" min="-180" max="180" step="1"><output id="oHue"></output></div>
+        <div class="srow"><label for="sBright">Brightness</label><input type="range" id="sBright" min="0.2" max="2" step="0.01"><output id="oBright"></output></div>
+        <div class="srow"><label for="sOpacity">Opacity</label><input type="range" id="sOpacity" min="0.1" max="1" step="0.01"><output id="oOpacity"></output></div>
+      </div>
+      <div class="btnrow">
+        <button class="hbtn" id="flipXBtn">⇋ Flip H</button>
+        <button class="hbtn" id="flipYBtn">⇵ Flip V</button>
+        <button class="hbtn" id="resetCornersBtn">⌖ Square it</button>
+      </div>
+    </div>
+    <div class="sec">
+      <h3>Effect &amp; layer</h3>
+      <div class="frow"><label for="effectSel">Effect</label>
+        <select id="effectSel">
+          <option value="none">None</option>
+          <option value="tile">Tile 2×2</option>
+          <option value="kaleido">Kaleidoscope</option>
+          <option value="invert">Invert</option>
+          <option value="bw">Black &amp; white</option>
+        </select>
+      </div>
+      <div class="frow"><label for="fitSel">Media fit</label>
+        <select id="fitSel">
+          <option value="cover">Cover (crop)</option>
+          <option value="contain">Contain (bars)</option>
+          <option value="stretch">Stretch</option>
+        </select>
+      </div>
+      <div class="frow"><label for="colorIn">Solid color</label>
+        <input type="color" id="colorIn" value="#7c3aed">
+        <button class="hbtn" id="centerBtn" style="flex:1">Center quad</button>
+      </div>
+      <div class="btnrow">
+        <button class="hbtn" id="backBtn">↓ Send back</button>
+        <button class="hbtn" id="frontBtn">↑ Bring front</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="projectMenu" class="ui" role="menu" aria-label="Projects">
+  <h3>Projects on this device</h3>
+  <div id="projectList"></div>
+  <div class="menu-actions">
+    <button class="hbtn" id="newProjectBtn">＋ New project</button>
+    <button class="hbtn" id="saveAsBtn">Save as copy</button>
+    <button class="hbtn" id="exportBtn">⬇ Export JSON</button>
+    <button class="hbtn" id="importBtn">⬆ Import JSON</button>
+    <button class="hbtn" id="downloadAppBtn" style="grid-column:1/-1">⬇ Download this app as one HTML file</button>
+    <button class="hbtn" id="menuHelpBtn" style="grid-column:1/-1">? How mapping works</button>
+  </div>
+</div>
+
+<div id="help" class="ui" role="dialog" aria-modal="true" aria-label="How mapping works">
+  <div id="helpCard">
+    <h2>How mapping works</h2>
+    <p>Point the projector at your frames, mirror this screen to it (HDMI or AirPlay), then line each quad up with a real object. Everything outside the quads stays black, so only the frames light up. No logo, no watermark, ever.</p>
+    <ol>
+      <li>Tap <b>＋ Quad</b> for each frame or poster. Double-tap empty space to add one there.</li>
+      <li>Drag the <b>4 corner pins</b> onto the real corners. Drag inside a quad to move it. The warp is true perspective, so angled frames still line up.</li>
+      <li>Pick a built-in visual, or <b>upload your own video / image</b> per quad. Videos loop muted. You can also drag files straight onto the canvas.</li>
+      <li>Use the <b>Grid</b> visual while aligning, then switch to the pretty one.</li>
+      <li>Tap the purple <b>Play</b> button. All controls vanish. Tap anywhere or press <b>Esc</b> to come back.</li>
+    </ol>
+    <p>Your layout <b>autosaves on this device</b> under the project name at the top. Open 🗂 to switch projects, export a backup, or download this whole app as a single HTML file you can host anywhere. Uploaded videos live for the session, so after a reload a video quad asks you to re-upload the file; its corners and settings are kept.</p>
+    <p class="keys"><b>Keys:</b> arrows nudge the active pin (Shift = bigger steps) · Alt+arrows move the quad · Tab cycles pins · D duplicates · Delete removes · Ctrl+Z undoes · H hides the panel · P plays · Esc exits.</p>
+    <button id="helpClose">Got it</button>
+  </div>
+</div>
+
+<div id="toast" class="ui" role="status"></div>
+<input type="file" id="fileIn" class="hidden-file" accept="video/*,image/*" multiple>
+<input type="file" id="importIn" class="hidden-file" accept="application/json,.json">
+<script>
+"use strict";
+/* ================= state ================= */
+var $ = function(id){ return document.getElementById(id); };
+var BUILTINS = [
+  {id:"waves",   label:"Waves", mode:1},
+  {id:"contour", label:"Contour",    mode:2},
+  {id:"stars",   label:"Stars",      mode:3},
+  {id:"flame",   label:"Flame", mode:4},
+  {id:"checker", label:"Checker",    mode:5},
+  {id:"spot",    label:"Spotlight",  mode:6},
+  {id:"aurora",  label:"Aurora",     mode:7},
+  {id:"rings",   label:"Rings",      mode:8},
+  {id:"solid",   label:"Solid",      mode:9},
+  {id:"grid",    label:"Grid", mode:10}
+];
+function builtinById(id){ for(var i=0;i<BUILTINS.length;i++) if(BUILTINS[i].id===id) return BUILTINS[i]; return BUILTINS[0]; }
+var uidSeq = 1;
+function uid(){ return "q" + (Date.now().toString(36)) + (uidSeq++); }
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function defaultQuad(cx, cy, w, h, builtin){
+  return {
+    id: uid(), corners: [[cx-w/2,cy-h/2],[cx+w/2,cy-h/2],[cx+w/2,cy+h/2],[cx-w/2,cy+h/2]],
+    source:"builtin", builtin:builtin||"waves",
+    mediaName:"", mediaKind:"", mediaData:"",
+    speed:1, scale:1, rotation:0, hue:0, brightness:1, opacity:1,
+    effect:"none", fit:"cover", color:"#7c3aed", flipX:false, flipY:false, visible:true,
+    time: Math.random()*20
+  };
+}
+var state = {
+  project: "My first frame",
+  quads: [],
+  selectedId: null,
+  activeCorner: 0,
+  snap: true,
+  playing: false
+};
+function sel(){ for(var i=0;i<state.quads.length;i++) if(state.quads[i].id===state.selectedId) return state.quads[i]; return null; }
+function quadIndex(id){ for(var i=0;i<state.quads.length;i++) if(state.quads[i].id===id) return i; return -1; }
+var mediaStore = {};   /* id -> {el, kind, name, url, muted} */
+var glTextures = {};   /* id -> WebGLTexture */
+
+/* ================= persistence (this device) ================= */
+var LS_KEY = "projection-studio-peet-v1";
+var saveTimer = null;
+function serializeQuad(q){
+  var c = {};
+  for(var k in q){ if(k!=="time") c[k]=q[k]; }
+  c.corners = q.corners.map(function(p){ return [Math.round(p[0]*10000)/10000, Math.round(p[1]*10000)/10000]; });
+  if(c.mediaData && c.mediaData.length > 1400000) c.mediaData = "";
+  return c;
+}
+function loadStore(){
+  try{ var raw = localStorage.getItem(LS_KEY); if(raw) return JSON.parse(raw); }catch(e){}
+  return { current:"My first frame", projects:{} };
+}
+function persist(){
+  var store = loadStore();
+  store.current = state.project;
+  store.projects[state.project] = {
+    quads: state.quads.map(serializeQuad),
+    selectedId: state.selectedId,
+    savedAt: Date.now()
+  };
+  try{
+    localStorage.setItem(LS_KEY, JSON.stringify(store));
+    var d = new Date();
+    $("saveState").textContent = "Saved ✓ " + d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
+  }catch(e){
+    $("saveState").textContent = "Save full";
+  }
+}
+function scheduleSave(){
+  $("saveState").textContent = "Saving…";
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(persist, 350);
+}
+function restoreProject(name, data){
+  stopAllMedia();
+  state.project = name;
+  state.quads = (data.quads||[]).map(function(q){
+    var base = defaultQuad(0.5,0.4,0.4,0.3,"waves");
+    for(var k in q) base[k]=q[k];
+    base.time = Math.random()*20;
+    return base;
+  });
+  state.selectedId = data.selectedId && quadIndex(data.selectedId)>=0 ? data.selectedId
+    : (state.quads.length ? state.quads[state.quads.length-1].id : null);
+  $("projectName").value = name;
+  state.quads.forEach(function(q){
+    if(q.source==="media" && q.mediaKind==="image" && q.mediaData){
+      attachMedia(q, q.mediaData, "image", q.mediaName, true);
+    }
+  });
+  refreshAll();
+}
+function stopAllMedia(){
+  for(var id in mediaStore){
+    var m = mediaStore[id];
+    if(m.el && m.el.pause) m.el.pause();
+    if(m.url && m.url.indexOf("blob:")===0) URL.revokeObjectURL(m.url);
+  }
+  mediaStore = {};
+}
+
+/* ================= undo ================= */
+var undoStack = [], redoStack = [];
+function snapshot(){ return JSON.stringify(state.quads.map(serializeQuad)); }
+function pushUndo(){
+  undoStack.push(snapshot());
+  if(undoStack.length>60) undoStack.shift();
+  redoStack = [];
+  syncUndoBtns();
+}
+function applySnapshot(json){
+  var keepSel = state.selectedId;
+  var arr = JSON.parse(json);
+  state.quads = arr.map(function(q){
+    var base = defaultQuad(0.5,0.4,0.4,0.3,"waves");
+    for(var k in q) base[k]=q[k];
+    base.time = Math.random()*20;
+    return base;
+  });
+  state.selectedId = quadIndex(keepSel)>=0 ? keepSel : (state.quads.length?state.quads[state.quads.length-1].id:null);
+  state.quads.forEach(function(q){
+    if(q.source==="media" && !mediaStore[q.id] && q.mediaKind==="image" && q.mediaData)
+      attachMedia(q, q.mediaData, "image", q.mediaName, true);
+  });
+  refreshAll(); scheduleSave();
+}
+function doUndo(){ if(!undoStack.length) return; redoStack.push(snapshot()); applySnapshot(undoStack.pop()); syncUndoBtns(); }
+function doRedo(){ if(!redoStack.length) return; undoStack.push(snapshot()); applySnapshot(redoStack.pop()); syncUndoBtns(); }
+function syncUndoBtns(){ $("undoBtn").disabled = !undoStack.length; $("redoBtn").disabled = !redoStack.length; }
+
+/* ================= WebGL ================= */
+var canvas = $("gl"), stage = $("stage");
+var gl = canvas.getContext("webgl2", {alpha:false, antialias:true}) || canvas.getContext("webgl", {alpha:false, antialias:true});
+var isGL2 = !!(window.WebGL2RenderingContext && gl instanceof WebGL2RenderingContext);
+var prog = null, loc = {}, quadBuffer = null;
+var VERT = [
+  "attribute vec2 aPos;",
+  "void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }"
+].join("\n");
+var FRAG = [
+  "precision highp float;",
+  "uniform vec2 uRes;",
+  "uniform mat3 uHinv;",
+  "uniform sampler2D uTex;",
+  "uniform int uMode;",          /* 0 texture, 1..10 builtin */
+  "uniform float uTime;",
+  "uniform float uAspect;",      /* quad w/h in pixels */
+  "uniform float uMediaAspect;",
+  "uniform int uFit;",           /* 0 stretch 1 cover 2 contain */
+  "uniform float uScale;",
+  "uniform float uRot;",
+  "uniform float uHue;",
+  "uniform float uBright;",
+  "uniform float uOpacity;",
+  "uniform int uEffect;",        /* 0 none 1 tile 2 kaleido 3 invert 4 bw */
+  "uniform vec2 uFlip;",
+  "uniform vec3 uColor;",
+  "float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }",
+  "vec3 hueShift(vec3 c, float a){",
+  "  const vec3 k = vec3(0.57735);",
+  "  float cs = cos(a);",
+  "  return c*cs + cross(k,c)*sin(a) + k*dot(k,c)*(1.0-cs);",
+  "}",
+  "vec3 waves(vec2 uv, float t){",
+  "  vec3 col = mix(vec3(0.012,0.03,0.09), vec3(0.02,0.10,0.24), uv.y);",
+  "  for(int i=0;i<5;i++){",
+  "    float fi = float(i);",
+  "    float base = 0.34 + fi*0.15;",
+  "    float y = base + 0.055*sin(uv.x*9.0 + t*1.4 + fi*1.7) + 0.03*sin(uv.x*23.0 - t*2.1 + fi*3.1);",
+  "    float d = uv.y - y;",
+  "    vec3 deep = mix(vec3(0.02,0.16,0.42), vec3(0.05,0.35,0.75), fi/4.0);",
+  "    col = mix(col, deep, smoothstep(-0.012,0.012,d)*0.85);",
+  "    float crest = exp(-abs(d)*90.0);",
+  "    col += vec3(0.35,0.9,1.0)*crest*1.15;",
+  "    float foam = exp(-abs(d+0.018)*160.0) * (0.5+0.5*sin(uv.x*90.0+t*3.0+fi*9.0));",
+  "    col += vec3(0.9,0.98,1.0)*foam*0.7;",
+  "  }",
+  "  float sparkle = step(0.997, hash(floor(uv*vec2(90.0,60.0)) + floor(t*2.0)));",
+  "  col += vec3(0.7,0.9,1.0)*sparkle*0.6*(1.0-uv.y);",
+  "  return col;",
+  "}",
+  "vec3 contour(vec2 uv, float t){",
+  "  vec2 p = (uv-0.5)*vec2(uAspect,1.0);",
+  "  float d = length(p*vec2(1.0,1.35)) + 0.16*sin(atan(p.y,p.x)*3.0 + t*0.35) + 0.10*sin(p.x*6.0 - t*0.5) + 0.08*cos(p.y*7.0 + t*0.4);",
+  "  float bands = abs(fract(d*7.0 - t*0.22)-0.5);",
+  "  float line = smoothstep(0.46,0.5,bands);",
+  "  vec3 col = mix(vec3(0.05,0.015,0.05), vec3(0.16,0.04,0.10), uv.y);",
+  "  col += vec3(1.0,0.72,0.25)*line*1.25;",
+  "  col += vec3(0.85,0.25,0.45)*pow(line,3.0)*0.5;",
+  "  return col;",
+  "}",
+  "vec3 stars(vec2 uv, float t){",
+  "  vec3 col = mix(vec3(0.008,0.01,0.05), vec3(0.05,0.02,0.13), uv.y);",
+  "  col += vec3(0.20,0.05,0.42)*exp(-length((uv-vec2(0.72,0.85))*vec2(uAspect,1.0))*2.4)*0.8;",
+  "  col += vec3(0.02,0.18,0.38)*exp(-length((uv-vec2(0.18,0.15))*vec2(uAspect,1.0))*2.6)*0.8;",
+  "  for(int layer=0;layer<3;layer++){",
+  "    float fl = float(layer);",
+  "    vec2 g = uv*vec2(26.0+fl*17.0) + fl*13.7;",
+  "    vec2 cell = floor(g);",
+  "    vec2 f = fract(g)-0.5;",
+  "    float h = hash(cell+fl*91.0);",
+  "    vec2 off = vec2(hash(cell+7.0), hash(cell+13.0))-0.5;",
+  "    float tw = 0.55+0.45*sin(t*(1.5+h*3.0)+h*40.0);",
+  "    float s = smoothstep(0.10,0.0,length(f-off*0.7))*step(0.72,h)*tw;",
+  "    col += mix(vec3(0.75,0.85,1.0), vec3(1.0,0.92,0.75), h)*s*(1.5-fl*0.35);",
+  "  }",
+  "  return col;",
+  "}",
+  "vec3 flame(vec2 uv, float t){",
+  "  float ex = min(uv.x,1.0-uv.x)*uAspect;",
+  "  float ey = min(uv.y,1.0-uv.y);",
+  "  float e = min(ex,ey);",
+  "  float flick = 0.72 + 0.28*sin(uv.x*46.0+t*6.0)*sin(uv.y*38.0-t*5.0) + 0.14*sin((uv.x+uv.y)*80.0-t*9.0);",
+  "  float glow = exp(-e*13.0)*flick;",
+  "  float core = exp(-e*46.0);",
+  "  vec3 col = vec3(0.0);",
+  "  col += vec3(0.05,0.35,1.0)*glow*1.5;",
+  "  col += vec3(0.45,0.85,1.0)*core*1.8;",
+  "  col += vec3(1.0)*pow(core,3.0)*0.9;",
+  "  return col;",
+  "}",
+  "vec3 checker(vec2 uv, float t){",
+  "  vec2 p = (uv-0.5)*vec2(uAspect,1.0);",
+  "  float zoom = 7.0 + 1.6*sin(t*1.8);",
+  "  vec2 g = p*zoom + vec2(t*0.7, 0.0);",
+  "  float c = mod(floor(g.x)+floor(g.y), 2.0);",
+  "  float pulse = 0.75+0.45*sin(t*3.6 - length(p)*7.0);",
+  "  vec3 col = mix(vec3(0.10,0.03,0.26), vec3(0.93,0.88,1.0)*pulse, c);",
+  "  return col;",
+  "}",
+  "vec3 spot(vec2 uv, float t){",
+  "  vec3 col = vec3(0.008);",
+  "  float tx = 0.5 + 0.30*sin(t*0.65);",
+  "  float ty = 0.78 + 0.07*cos(t*0.9);",
+  "  vec2 p = uv*vec2(uAspect,1.0);",
+  "  vec2 src = vec2(0.5*uAspect, -0.22);",
+  "  vec2 tgt = vec2(tx*uAspect, ty);",
+  "  vec2 axis = normalize(tgt-src);",
+  "  vec2 rel = p-src;",
+  "  float along = dot(rel,axis);",
+  "  float perp = abs(dot(rel, vec2(-axis.y,axis.x)));",
+  "  float width = 0.03 + along*0.30;",
+  "  float cone = smoothstep(width, width*0.35, perp) * smoothstep(0.0,0.25,along);",
+  "  col += vec3(1.0,0.86,0.58)*cone*0.5;",
+  "  float pool = exp(-pow(length((uv-vec2(tx,ty))*vec2(uAspect,2.2)),2.0)*7.0);",
+  "  col += vec3(1.0,0.90,0.66)*pool*1.5;",
+  "  float dust = step(0.996, hash(floor(uv*vec2(120.0,80.0))+floor(t*1.5)));",
+  "  col += vec3(1.0,0.95,0.8)*dust*cone*1.2;",
+  "  return col;",
+  "}",
+  "vec3 aurora(vec2 uv, float t){",
+  "  vec3 col = mix(vec3(0.004,0.01,0.04), vec3(0.01,0.04,0.10), uv.y);",
+  "  for(int i=0;i<3;i++){",
+  "    float fi=float(i);",
+  "    float y = 0.30+fi*0.17 + 0.13*sin(uv.x*4.5+t*(0.7+fi*0.23)+fi*2.2) + 0.05*sin(uv.x*11.0-t*1.3+fi);",
+  "    float band = exp(-pow((uv.y-y)*5.2,2.0));",
+  "    vec3 c = mix(vec3(0.10,0.95,0.55), vec3(0.55,0.35,1.0), fi/2.0);",
+  "    float rays = 0.75+0.25*sin(uv.x*70.0+fi*20.0+t*2.0);",
+  "    col += c*band*rays*0.85;",
+  "  }",
+  "  float s = step(0.997, hash(floor(uv*vec2(110.0,70.0))));",
+  "  col += vec3(s)*0.7;",
+  "  return col;",
+  "}",
+  "vec3 rings(vec2 uv, float t){",
+  "  vec2 p=(uv-0.5)*vec2(uAspect,1.0);",
+  "  float d=length(p);",
+  "  float wave = pow(0.5+0.5*sin(d*46.0-t*4.2), 6.0);",
+  "  vec3 col = vec3(0.0,0.02,0.05);",
+  "  col += vec3(0.05,0.75,0.95)*wave*exp(-d*1.1)*1.5;",
+  "  col += vec3(0.6,0.95,1.0)*exp(-d*16.0)*1.6;",
+  "  return col;",
+  "}",
+  "vec3 gridAlign(vec2 uv, float t){",
+  "  vec3 col = vec3(0.0,0.03,0.01);",
+  "  vec2 g = abs(fract(uv*vec2(8.0,8.0))-0.5);",
+  "  float line = smoothstep(0.47,0.5,max(g.x,g.y));",
+  "  col += vec3(0.15,0.95,0.35)*line*0.75;",
+  "  vec2 c = abs(uv-0.5);",
+  "  float cross = step(c.x,0.004)+step(c.y,0.006);",
+  "  col += vec3(1.0,0.25,0.25)*clamp(cross,0.0,1.0);",
+  "  float border = step(uv.x,0.006)+step(0.994,uv.x)+step(uv.y,0.01)+step(0.99,uv.y);",
+  "  col += vec3(1.0)*clamp(border,0.0,1.0);",
+  "  float diag = smoothstep(0.006,0.0,abs(uv.x-uv.y))*0.5 + smoothstep(0.006,0.0,abs(uv.x+uv.y-1.0))*0.5;",
+  "  col += vec3(0.2,0.6,1.0)*diag;",
+  "  return col;",
+  "}",
+  "void main(){",
+  "  vec2 stagePos = vec2(gl_FragCoord.x/uRes.x, 1.0-gl_FragCoord.y/uRes.y);",
+  "  vec3 hp = uHinv*vec3(stagePos,1.0);",
+  "  vec2 uv = hp.xy/hp.z;",
+  "  if(uv.x<-0.0015||uv.x>1.0015||uv.y<-0.0015||uv.y>1.0015) discard;",
+  "  uv = clamp(uv,0.0,1.0);",
+  "  if(uFlip.x>0.5) uv.x=1.0-uv.x;",
+  "  if(uFlip.y>0.5) uv.y=1.0-uv.y;",
+  "  float alpha = uOpacity;",
+  "  vec2 suv = uv;",
+  "  if(uMode==0 && uFit!=0 && uMediaAspect>0.0){",
+  "    float qa=uAspect, ma=uMediaAspect;",
+  "    if(uFit==1){ /* cover */",
+  "      if(ma>qa) suv.x=0.5+(suv.x-0.5)*(qa/ma); else suv.y=0.5+(suv.y-0.5)*(ma/qa);",
+  "    } else { /* contain */",
+  "      if(ma>qa) suv.y=0.5+(suv.y-0.5)*(ma/qa); else suv.x=0.5+(suv.x-0.5)*(qa/ma);",
+  "      if(suv.x<0.0||suv.x>1.0||suv.y<0.0||suv.y>1.0) alpha=0.0;",
+  "    }",
+  "  }",
+  "  vec2 c = suv-0.5;",
+  "  c.x *= uAspect;",
+  "  float cs=cos(uRot), sn=sin(uRot);",
+  "  c = mat2(cs,-sn,sn,cs)*c;",
+  "  c /= max(uScale,0.001);",
+  "  c.x /= uAspect;",
+  "  suv = c+0.5;",
+  "  if(uEffect==1){ suv = fract(suv*2.0); }",
+  "  else if(uEffect==2){",
+  "    vec2 p=(suv-0.5)*vec2(uAspect,1.0);",
+  "    float r=length(p)*1.9;",
+  "    float a=atan(p.y,p.x);",
+  "    float seg=3.14159265/4.0;",
+  "    a=abs(mod(a,seg*2.0)-seg);",
+  "    suv=vec2(cos(a),sin(a))*r*0.5+0.5;",
+  "  }",
+  "  vec3 col;",
+  "  if(uMode==0) col = texture2D(uTex, suv).rgb;",
+  "  else if(uMode==1) col = waves(suv,uTime);",
+  "  else if(uMode==2) col = contour(suv,uTime);",
+  "  else if(uMode==3) col = stars(suv,uTime);",
+  "  else if(uMode==4) col = flame(suv,uTime);",
+  "  else if(uMode==5) col = checker(suv,uTime);",
+  "  else if(uMode==6) col = spot(suv,uTime);",
+  "  else if(uMode==7) col = aurora(suv,uTime);",
+  "  else if(uMode==8) col = rings(suv,uTime);",
+  "  else if(uMode==9) col = uColor;",
+  "  else col = gridAlign(suv,uTime);",
+  "  if(uHue!=0.0) col = hueShift(col,uHue);",
+  "  col *= uBright;",
+  "  if(uEffect==3) col = 1.0-col;",
+  "  else if(uEffect==4){ float g=dot(col,vec3(0.299,0.587,0.114)); col=vec3(g); }",
+  "  gl_FragColor = vec4(clamp(col,0.0,1.5), alpha);",
+  "}"
+].join("\n");
+function compileShader(type, src){
+  var s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+  return s;
+}
+function initGL(){
+  if(!gl){ toast("WebGL is not available in this browser, so the warp cannot run."); return; }
+  prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VERT));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FRAG));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+  ["uRes","uHinv","uTex","uMode","uTime","uAspect","uMediaAspect","uFit","uScale","uRot","uHue","uBright","uOpacity","uEffect","uFlip","uColor"]
+    .forEach(function(n){ loc[n] = gl.getUniformLocation(prog, n); });
+  loc.aPos = gl.getAttribLocation(prog, "aPos");
+  quadBuffer = gl.createBuffer();
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.disable(gl.DEPTH_TEST);
+}
+function homographyInverse(corners){
+  var x0=corners[0][0],y0=corners[0][1],x1=corners[1][0],y1=corners[1][1],
+      x2=corners[2][0],y2=corners[2][1],x3=corners[3][0],y3=corners[3][1];
+  var dx1=x1-x2, dx2=x3-x2, dx3=x0-x1+x2-x3;
+  var dy1=y1-y2, dy2=y3-y2, dy3=y0-y1+y2-y3;
+  var den = dx1*dy2 - dy1*dx2, g=0, h=0;
+  if(Math.abs(den)>1e-9){
+    g = (dx3*dy2 - dx2*dy3)/den;
+    h = (dx1*dy3 - dx3*dy1)/den;
+  }
+  /* H maps unit square -> quad (row-major a b c / d e f / g h 1) */
+  var a=x1-x0+g*x1, b=x3-x0+h*x3, c=x0;
+  var d=y1-y0+g*y1, e=y3-y0+h*y3, f=y0;
+  /* inverse, returned column-major for uniformMatrix3fv */
+  var A=e*1-f*h, B=-(d*1-f*g), C=d*h-e*g;
+  var det=a*A+b*B+c*C;
+  if(Math.abs(det)<1e-12) det=1e-12;
+  var inv=[
+    A/det, (-(b*1-c*h))/det, (b*f-c*e)/det,
+    B/det, (a*1-c*g)/det, (-(a*f-c*d))/det,
+    C/det, (-(a*h-b*g))/det, (a*e-b*d)/det
+  ];
+  /* inv is row-major; transpose into column-major */
+  return new Float32Array([inv[0],inv[3],inv[6], inv[1],inv[4],inv[7], inv[2],inv[5],inv[8]]);
+}
+function hexToRgb(hex){
+  var n = parseInt((hex||"#7c3aed").replace("#",""),16);
+  return [((n>>16)&255)/255, ((n>>8)&255)/255, (n&255)/255];
+}
+function quadAspect(q){
+  var W=stage.clientWidth||1, H=stage.clientHeight||1;
+  function dist(p1,p2){ var dx=(p1[0]-p2[0])*W, dy=(p1[1]-p2[1])*H; return Math.sqrt(dx*dx+dy*dy); }
+  var w=(dist(q.corners[0],q.corners[1])+dist(q.corners[3],q.corners[2]))/2;
+  var h=(dist(q.corners[0],q.corners[3])+dist(q.corners[1],q.corners[2]))/2;
+  return clamp(w/Math.max(h,1), 0.05, 20);
+}
+function getTexture(q){
+  if(!glTextures[q.id]){
+    var tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));
+    var wrap = isGL2 ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wrap);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wrap);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    glTextures[q.id]=tex;
+  }
+  return glTextures[q.id];
+}
+var EFFECT_CODE = {none:0,tile:1,kaleido:2,invert:3,bw:4};
+var FIT_CODE = {stretch:0,cover:1,contain:2};
+function drawQuad(q){
+  var mode, mediaAspect=0;
+  var media = mediaStore[q.id];
+  var hasMedia = q.source==="media" && media && media.ready;
+  if(q.source==="media" && hasMedia){ mode=0; mediaAspect=media.aspect||1; }
+  else if(q.source==="media"){ mode=10; } /* waiting for re-upload: alignment grid */
+  else mode = builtinById(q.builtin).mode;
+  var verts = new Float32Array(12);
+  var order=[0,1,2,0,2,3];
+  for(var i=0;i<6;i++){
+    var p=q.corners[order[i]];
+    verts[i*2]=p[0]*2-1; verts[i*2+1]=1-p[1]*2;
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
+  gl.bufferData(gl.ARRAY_BUFFER, verts, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(loc.aPos);
+  gl.vertexAttribPointer(loc.aPos,2,gl.FLOAT,false,0,0);
+  gl.uniformMatrix3fv(loc.uHinv,false,homographyInverse(q.corners));
+  gl.uniform1i(loc.uMode,mode);
+  gl.uniform1f(loc.uTime,q.time);
+  gl.uniform1f(loc.uAspect,quadAspect(q));
+  gl.uniform1f(loc.uMediaAspect,mediaAspect);
+  gl.uniform1i(loc.uFit,FIT_CODE[q.fit]||1);
+  gl.uniform1f(loc.uScale,q.scale);
+  gl.uniform1f(loc.uRot,q.rotation*Math.PI/180);
+  gl.uniform1f(loc.uHue,q.hue*Math.PI/180);
+  gl.uniform1f(loc.uBright,q.brightness);
+  gl.uniform1f(loc.uOpacity,q.opacity);
+  gl.uniform1i(loc.uEffect,EFFECT_CODE[q.effect]||0);
+  gl.uniform2f(loc.uFlip,q.flipX?1:0,q.flipY?1:0);
+  var rgb=hexToRgb(q.color);
+  gl.uniform3f(loc.uColor,rgb[0],rgb[1],rgb[2]);
+  if(mode===0){
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,getTexture(q));
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+    try{ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,media.el); }catch(e){}
+    gl.uniform1i(loc.uTex,0);
+  }
+  gl.drawArrays(gl.TRIANGLES,0,6);
+}
+var lastT = performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  var dt = Math.min((now-lastT)/1000, 0.1); lastT=now;
+  if(!gl||!prog) return;
+  var dpr = Math.min(window.devicePixelRatio||1, 2);
+  var w = Math.round(stage.clientWidth*dpr), h = Math.round(stage.clientHeight*dpr);
+  if(canvas.width!==w||canvas.height!==h){ canvas.width=w; canvas.height=h; }
+  gl.viewport(0,0,w,h);
+  gl.clearColor(0,0,0,1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(prog);
+  gl.uniform2f(loc.uRes,w,h);
+  state.quads.forEach(function(q){
+    if(!q.visible) return;
+    q.time += dt*q.speed;
+    var media=mediaStore[q.id];
+    if(media&&media.kind==="video"&&media.el){
+      if(q.speed===0){ if(!media.el.paused) media.el.pause(); }
+      else{
+        media.el.playbackRate=clamp(q.speed,0.1,3);
+        if(media.el.paused&&!media.userPaused) media.el.play().catch(function(){});
+      }
+    }
+    drawQuad(q);
+  });
+}
+
+/* ================= overlay: outlines + pins ================= */
+var SVGNS="http://www.w3.org/2000/svg";
+var guideLines=[]; /* {x:0..1} or {y:0..1} while snapping */
+function renderOverlay(){
+  var svg=$("outlines"), pins=$("pins");
+  var W=stage.clientWidth, H=stage.clientHeight;
+  svg.setAttribute("viewBox","0 0 "+W+" "+H);
+  while(svg.firstChild) svg.removeChild(svg.firstChild);
+  guideLines.forEach(function(g){
+    var line=document.createElementNS(SVGNS,"line");
+    if(g.x!==undefined){ line.setAttribute("x1",g.x*W);line.setAttribute("x2",g.x*W);line.setAttribute("y1",0);line.setAttribute("y2",H); }
+    else{ line.setAttribute("y1",g.y*H);line.setAttribute("y2",g.y*H);line.setAttribute("x1",0);line.setAttribute("x2",W); }
+    line.setAttribute("stroke","rgba(167,139,250,.85)");
+    line.setAttribute("stroke-width","1");
+    line.setAttribute("stroke-dasharray","5 5");
+    svg.appendChild(line);
+  });
+  state.quads.forEach(function(q){
+    if(!q.visible) return;
+    var isSel=q.id===state.selectedId;
+    var poly=document.createElementNS(SVGNS,"polygon");
+    poly.setAttribute("points",q.corners.map(function(p){return (p[0]*W)+","+(p[1]*H);}).join(" "));
+    poly.setAttribute("fill",isSel?"rgba(124,58,237,.07)":"rgba(255,255,255,.02)");
+    poly.setAttribute("stroke",isSel?"rgba(167,139,250,.95)":"rgba(255,255,255,.38)");
+    poly.setAttribute("stroke-width",isSel?"1.8":"1.2");
+    if(!isSel) poly.setAttribute("stroke-dasharray","6 5");
+    svg.appendChild(poly);
+    if(isSel){
+      /* center handle */
+      var cx=0,cy=0; q.corners.forEach(function(p){cx+=p[0];cy+=p[1];}); cx/=4;cy/=4;
+      var circ=document.createElementNS(SVGNS,"circle");
+      circ.setAttribute("cx",cx*W);circ.setAttribute("cy",cy*H);circ.setAttribute("r","13");
+      circ.setAttribute("fill","rgba(10,10,16,.55)");circ.setAttribute("stroke","rgba(255,255,255,.75)");circ.setAttribute("stroke-width","1.4");
+      svg.appendChild(circ);
+      var txt=document.createElementNS(SVGNS,"text");
+      txt.setAttribute("x",cx*W);txt.setAttribute("y",cy*H+4.5);txt.setAttribute("text-anchor","middle");
+      txt.setAttribute("fill","#fff");txt.setAttribute("font-size","12");txt.setAttribute("font-weight","700");
+      txt.textContent="✥";
+      svg.appendChild(txt);
+    }
+  });
+  /* pins: rebuild only when structure/selection changes is complex; cheap enough to reposition */
+  var existing={};
+  Array.prototype.forEach.call(pins.children,function(el){ existing[el.dataset.key]=el; });
+  var seen={};
+  state.quads.forEach(function(q){
+    if(!q.visible) return;
+    q.corners.forEach(function(p,i){
+      var key=q.id+":"+i; seen[key]=1;
+      var el=existing[key];
+      if(!el){
+        el=document.createElement("div");
+        el.className="pin"; el.dataset.key=key; el.dataset.qid=q.id; el.dataset.corner=i;
+        el.setAttribute("role","button");
+        el.innerHTML='<span class="dot">'+(i+1)+'</span>';
+        pins.appendChild(el);
+      }
+      el.style.left=(p[0]*W)+"px"; el.style.top=(p[1]*H)+"px";
+      var isSel=q.id===state.selectedId;
+      el.className="pin"+(isSel?" sel":" dim")+((isSel&&state.activeCorner===i)?" active":"");
+      el.setAttribute("aria-label","Quad corner "+(i+1)+". Drag to align.");
+    });
+  });
+  Object.keys(existing).forEach(function(k){ if(!seen[k]) pins.removeChild(existing[k]); });
+}
+function sourceLabel(q){
+  if(q.source==="media") return q.mediaName ? q.mediaName.replace(/\.[^.]+$/,"").slice(0,16) : "Upload";
+  return builtinById(q.builtin).label;
+}
+function renderQuadList(){
+  var list=$("quadList"); list.innerHTML="";
+  state.quads.forEach(function(q,i){
+    var chip=document.createElement("button");
+    chip.className="qchip"+(q.id===state.selectedId?" sel":"");
+    chip.innerHTML="<span>"+(i+1)+" · "+escapeHtml(sourceLabel(q))+"</span>";
+    var eye=document.createElement("span");
+    eye.className="eye"; eye.textContent=q.visible?"👁":"🚫";
+    eye.title=q.visible?"Hide quad":"Show quad";
+    eye.addEventListener("click",function(ev){
+      ev.stopPropagation(); pushUndo(); q.visible=!q.visible;
+      refreshAll(); scheduleSave();
+    });
+    chip.appendChild(eye);
+    chip.addEventListener("click",function(){ selectQuad(q.id); });
+    list.appendChild(chip);
+  });
+  if(!state.quads.length){
+    var empty=document.createElement("span");
+    empty.style.cssText="font-size:13px;color:#9d9db0;padding:6px 4px";
+    empty.textContent="No quads yet — tap ＋ Quad";
+    list.appendChild(empty);
+  }
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+function selectQuad(id){
+  state.selectedId=id; state.activeCorner=0;
+  renderOverlay(); renderQuadList(); syncInspector();
+}
+function syncInspector(){
+  var q=sel();
+  var dis=!q;
+  ["sSpeed","sScale","sRot","sHue","sBright","sOpacity","effectSel","fitSel","colorIn","uploadBtn"]
+    .forEach(function(id){ $(id).disabled=dis; });
+  document.querySelectorAll(".bchip").forEach(function(ch){
+    ch.classList.toggle("sel", !!q && q.source==="builtin" && q.builtin===ch.dataset.builtin);
+  });
+  if(!q){ $("mediaInfo").className=""; $("mediaInfo").innerHTML=""; return; }
+  $("sSpeed").value=q.speed;   $("oSpeed").textContent=q.speed.toFixed(2)+"×";
+  $("sScale").value=q.scale;   $("oScale").textContent=q.scale.toFixed(2)+"×";
+  $("sRot").value=q.rotation;  $("oRot").textContent=Math.round(q.rotation)+"°";
+  $("sHue").value=q.hue;       $("oHue").textContent=Math.round(q.hue)+"°";
+  $("sBright").value=q.brightness; $("oBright").textContent=q.brightness.toFixed(2);
+  $("sOpacity").value=q.opacity;   $("oOpacity").textContent=Math.round(q.opacity*100)+"%";
+  $("effectSel").value=q.effect;
+  $("fitSel").value=q.fit;
+  $("colorIn").value=q.color;
+  $("flipXBtn").classList.toggle("on",q.flipX);
+  $("flipYBtn").classList.toggle("on",q.flipY);
+  renderMediaInfo(q);
+}
+function renderMediaInfo(q){
+  var box=$("mediaInfo");
+  if(q.source!=="media"){ box.className=""; box.innerHTML=""; return; }
+  var media=mediaStore[q.id];
+  box.className="show";
+  var html='<div class="fname">'+escapeHtml(q.mediaName||"Uploaded media")+"</div>";
+  if(media&&media.ready){
+    html+="<div>"+(q.mediaKind==="video"?"Looping video":"Image")+" · ready</div>";
+  }else if(q.mediaKind==="video"){
+    html+="<div>Saved layout kept. Re-upload this video to play it again (showing alignment grid meanwhile).</div>";
+  }else{
+    html+="<div>Loading…</div>";
+  }
+  html+='<div class="row">';
+  if(media&&media.kind==="video"&&media.ready){
+    html+='<button class="hbtn" id="mediaPlayBtn">'+(media.userPaused?"▶ Play":"⏸ Pause")+"</button>";
+    html+='<button class="hbtn" id="mediaMuteBtn">'+(media.muted?"🔇 Sound off":"🔊 Sound on")+"</button>";
+  }
+  html+='<button class="hbtn" id="mediaReplaceBtn">Replace</button>';
+  html+='<button class="hbtn" id="mediaRemoveBtn">Remove</button>';
+  html+="</div>";
+  box.innerHTML=html;
+  var pb=$("mediaPlayBtn"), mb=$("mediaMuteBtn");
+  if(pb) pb.addEventListener("click",function(){
+    media.userPaused=!media.userPaused;
+    if(media.userPaused) media.el.pause(); else media.el.play().catch(function(){});
+    renderMediaInfo(q);
+  });
+  if(mb) mb.addEventListener("click",function(){
+    media.muted=!media.muted; media.el.muted=media.muted;
+    if(!media.muted) media.el.play().catch(function(){});
+    renderMediaInfo(q);
+  });
+  $("mediaReplaceBtn").addEventListener("click",function(){ openFilePicker(q.id); });
+  $("mediaRemoveBtn").addEventListener("click",function(){
+    pushUndo();
+    releaseMedia(q.id);
+    q.source="builtin"; q.mediaName=""; q.mediaKind=""; q.mediaData="";
+    refreshAll(); scheduleSave();
+  });
+}
+function refreshAll(){ renderOverlay(); renderQuadList(); syncInspector(); syncUndoBtns(); }
+
+/* ================= media ================= */
+function releaseMedia(id){
+  var m=mediaStore[id];
+  if(m){
+    var shared=state.quads.some(function(q){ return q.id!==id && mediaStore[q.id] && mediaStore[q.id].url===m.url; });
+    if(m.el&&m.el.pause) m.el.pause();
+    if(!shared&&m.url&&m.url.indexOf("blob:")===0) URL.revokeObjectURL(m.url);
+    delete mediaStore[id];
+  }
+  if(gl&&glTextures[id]){ gl.deleteTexture(glTextures[id]); delete glTextures[id]; }
+}
+function attachMedia(q, url, kind, name, isData){
+  releaseMedia(q.id);
+  var media={kind:kind,name:name,url:url,ready:false,aspect:1,muted:true,userPaused:false,el:null};
+  mediaStore[q.id]=media;
+  if(kind==="video"){
+    var v=document.createElement("video");
+    v.src=url; v.loop=true; v.muted=true; v.playsInline=true; v.autoplay=true;
+    v.setAttribute("playsinline",""); v.crossOrigin="anonymous";
+    v.addEventListener("loadedmetadata",function(){
+      media.aspect=(v.videoWidth||16)/(v.videoHeight||9);
+    });
+    v.addEventListener("canplay",function(){
+      media.ready=true;
+      if(q.speed>0&&!media.userPaused) v.play().catch(function(){});
+      if(sel()===q) renderMediaInfo(q);
+    });
+    v.addEventListener("error",function(){ toast("That video could not be played in this browser."); });
+    media.el=v;
+    v.load();
+  }else{
+    var img=new Image();
+    img.crossOrigin="anonymous";
+    img.onload=function(){
+      media.aspect=(img.naturalWidth||1)/(img.naturalHeight||1);
+      media.ready=true;
+      if(sel()===q) renderMediaInfo(q);
+    };
+    img.onerror=function(){ toast("That image could not be loaded."); };
+    img.src=url;
+    media.el=img;
+  }
+  return media;
+}
+var pendingUploadQuadId=null;
+function openFilePicker(quadId){
+  pendingUploadQuadId=quadId||(sel()?sel().id:null);
+  $("fileIn").value="";
+  $("fileIn").click();
+}
+function handleFiles(files, atPoint){
+  var list=Array.prototype.slice.call(files||[]).filter(function(f){
+    return f.type.indexOf("video/")===0||f.type.indexOf("image/")===0;
+  });
+  if(!list.length){ toast("Pick a video or image file."); return; }
+  pushUndo();
+  list.forEach(function(file,idx){
+    var kind=file.type.indexOf("video/")===0?"video":"image";
+    var q;
+    if(idx===0&&pendingUploadQuadId&&quadIndex(pendingUploadQuadId)>=0){
+      q=state.quads[quadIndex(pendingUploadQuadId)];
+    }else if(idx===0&&!atPoint&&sel()){
+      q=sel();
+    }else{
+      var cx=atPoint?atPoint[0]:0.5, cy=atPoint?atPoint[1]:0.38;
+      q=defaultQuad(clamp(cx+idx*0.04,0.15,0.85),clamp(cy+idx*0.04,0.15,0.8),0.42,0.30,"waves");
+      state.quads.push(q);
+    }
+    q.source="media"; q.mediaName=file.name; q.mediaKind=kind; q.mediaData=""; q.visible=true;
+    var url=URL.createObjectURL(file);
+    attachMedia(q,url,kind,file.name,false);
+    if(kind==="image"&&file.size<1100000){
+      var reader=new FileReader();
+      reader.onload=function(){ q.mediaData=reader.result; scheduleSave(); };
+      reader.readAsDataURL(file);
+    }
+    state.selectedId=q.id;
+  });
+  pendingUploadQuadId=null;
+  refreshAll(); scheduleSave();
+  toast(list.length>1?list.length+" files added as quads":"Added — drag the pins to fit your frame");
+}
+
+/* ================= quad operations ================= */
+function addQuad(atPoint){
+  pushUndo();
+  var n=state.quads.length;
+  var cx=atPoint?atPoint[0]:0.5+((n%3)-1)*0.07;
+  var cy=atPoint?atPoint[1]:0.38+((n%2)*0.05);
+  var builtins=["waves","contour","stars","aurora","flame","checker","spot","rings"];
+  var stageAspect=(stage.clientWidth||16)/(stage.clientHeight||9);
+  var qw=stageAspect<1?0.58:0.42;
+  var qh=clamp(qw*stageAspect*0.72,0.12,0.5);
+  var q=defaultQuad(clamp(cx,0.16,0.84),clamp(cy,0.16,0.82),qw,qh,builtins[n%builtins.length]);
+  state.quads.push(q);
+  state.selectedId=q.id; state.activeCorner=0;
+  refreshAll(); scheduleSave();
+  return q;
+}
+function duplicateQuad(){
+  var q=sel(); if(!q){ toast("Select a quad first."); return; }
+  pushUndo();
+  var copy=JSON.parse(JSON.stringify(serializeQuad(q)));
+  copy.id=uid(); copy.time=Math.random()*20;
+  copy.corners=copy.corners.map(function(p){ return [clamp(p[0]+0.035,0,1),clamp(p[1]+0.035,0,1)]; });
+  state.quads.push(copy);
+  var m=mediaStore[q.id];
+  if(copy.source==="media"&&m){
+    attachMedia(copy,m.url,m.kind,m.name,false);
+  }else if(copy.source==="media"&&copy.mediaKind==="image"&&copy.mediaData){
+    attachMedia(copy,copy.mediaData,"image",copy.mediaName,true);
+  }
+  state.selectedId=copy.id;
+  refreshAll(); scheduleSave();
+}
+function deleteQuad(){
+  var q=sel(); if(!q){ toast("Select a quad first."); return; }
+  pushUndo();
+  releaseMedia(q.id);
+  state.quads.splice(quadIndex(q.id),1);
+  state.selectedId=state.quads.length?state.quads[state.quads.length-1].id:null;
+  refreshAll(); scheduleSave();
+  toast("Quad deleted — Ctrl+Z brings it back");
+}
+function moveLayer(dir){
+  var i=quadIndex(state.selectedId); if(i<0) return;
+  var j=i+dir; if(j<0||j>=state.quads.length) return;
+  pushUndo();
+  var tmp=state.quads[i]; state.quads[i]=state.quads[j]; state.quads[j]=tmp;
+  refreshAll(); scheduleSave();
+}
+function squareQuad(){
+  var q=sel(); if(!q) return;
+  pushUndo();
+  var xs=q.corners.map(function(p){return p[0];}), ys=q.corners.map(function(p){return p[1];});
+  var x0=Math.min.apply(null,xs),x1=Math.max.apply(null,xs),y0=Math.min.apply(null,ys),y1=Math.max.apply(null,ys);
+  q.corners=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
+  refreshAll(); scheduleSave();
+}
+function centerQuad(){
+  var q=sel(); if(!q) return;
+  pushUndo();
+  var cx=0,cy=0; q.corners.forEach(function(p){cx+=p[0];cy+=p[1];}); cx/=4;cy/=4;
+  var dx=0.5-cx, dy=0.42-cy;
+  q.corners=q.corners.map(function(p){return [clamp(p[0]+dx,0,1),clamp(p[1]+dy,0,1)];});
+  refreshAll(); scheduleSave();
+}
+
+/* ================= dragging ================= */
+function stagePoint(ev){
+  var r=stage.getBoundingClientRect();
+  return [(ev.clientX-r.left)/r.width,(ev.clientY-r.top)/r.height];
+}
+function pointInQuad(pt,corners){
+  var inside=false;
+  for(var i=0,j=3;i<4;j=i++){
+    var xi=corners[i][0],yi=corners[i][1],xj=corners[j][0],yj=corners[j][1];
+    if(((yi>pt[1])!==(yj>pt[1]))&&(pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi)+xi)) inside=!inside;
+  }
+  return inside;
+}
+function snapPoint(pt, excludeQuadId, excludeCorner){
+  guideLines=[];
+  if(!state.snap) return pt;
+  var W=stage.clientWidth,H=stage.clientHeight;
+  var threshX=12/W, threshY=12/H;
+  var xTargets=[0,0.25,0.5,0.75,1], yTargets=[0,0.25,0.5,0.75,1];
+  state.quads.forEach(function(q){
+    q.corners.forEach(function(p,i){
+      if(q.id===excludeQuadId&&i===excludeCorner) return;
+      xTargets.push(p[0]); yTargets.push(p[1]);
+    });
+  });
+  var out=[pt[0],pt[1]];
+  var bestX=null,bestDx=threshX;
+  xTargets.forEach(function(t){ var d=Math.abs(pt[0]-t); if(d<bestDx){bestDx=d;bestX=t;} });
+  if(bestX===null){
+    var gx=Math.round(pt[0]*20)/20;
+    if(Math.abs(pt[0]-gx)<threshX*0.7) bestX=gx;
+  }
+  var bestY=null,bestDy=threshY;
+  yTargets.forEach(function(t){ var d=Math.abs(pt[1]-t); if(d<bestDy){bestDy=d;bestY=t;} });
+  if(bestY===null){
+    var gy=Math.round(pt[1]*20)/20;
+    if(Math.abs(pt[1]-gy)<threshY*0.7) bestY=gy;
+  }
+  if(bestX!==null){ out[0]=bestX; guideLines.push({x:bestX}); }
+  if(bestY!==null){ out[1]=bestY; guideLines.push({y:bestY}); }
+  return out;
+}
+var drag=null;
+stage.addEventListener("pointerdown",function(ev){
+  if(state.playing){ exitPlay(); return; }
+  var pt=stagePoint(ev);
+  var pinEl=ev.target.closest?ev.target.closest(".pin"):null;
+  hideHint();
+  if(pinEl){
+    var q=state.quads[quadIndex(pinEl.dataset.qid)];
+    if(!q) return;
+    state.selectedId=q.id;
+    state.activeCorner=parseInt(pinEl.dataset.corner,10);
+    drag={type:"corner",quad:q,corner:state.activeCorner,moved:false,before:snapshot()};
+    stage.setPointerCapture(ev.pointerId);
+    renderOverlay(); renderQuadList(); syncInspector();
+    ev.preventDefault();
+    return;
+  }
+  for(var i=state.quads.length-1;i>=0;i--){
+    var quad=state.quads[i];
+    if(quad.visible&&pointInQuad(pt,quad.corners)){
+      state.selectedId=quad.id;
+      drag={type:"move",quad:quad,start:pt,orig:quad.corners.map(function(p){return p.slice();}),moved:false,before:snapshot()};
+      stage.setPointerCapture(ev.pointerId);
+      renderOverlay(); renderQuadList(); syncInspector();
+      ev.preventDefault();
+      return;
+    }
+  }
+});
+stage.addEventListener("pointermove",function(ev){
+  if(!drag||state.playing) return;
+  var pt=stagePoint(ev);
+  if(drag.type==="corner"){
+    var snapped=snapPoint([clamp(pt[0],0,1),clamp(pt[1],0,1)],drag.quad.id,drag.corner);
+    drag.quad.corners[drag.corner]=snapped;
+    drag.moved=true;
+  }else{
+    var dx=pt[0]-drag.start[0], dy=pt[1]-drag.start[1];
+    if(state.snap){
+      /* snap the quad's top-left corner, shift whole quad by the correction */
+      var tl=[drag.orig[0][0]+dx,drag.orig[0][1]+dy];
+      var snappedTl=snapPoint(tl,drag.quad.id,-1);
+      dx+=snappedTl[0]-tl[0]; dy+=snappedTl[1]-tl[1];
+    }
+    drag.quad.corners=drag.orig.map(function(p){return [clamp(p[0]+dx,-0.05,1.05),clamp(p[1]+dy,-0.05,1.05)];});
+    drag.moved=true;
+  }
+  renderOverlay();
+});
+function endDrag(){
+  if(!drag) return;
+  guideLines=[];
+  if(drag.moved){
+    undoStack.push(drag.before);
+    if(undoStack.length>60) undoStack.shift();
+    redoStack=[]; syncUndoBtns();
+    scheduleSave();
+  }
+  drag=null;
+  renderOverlay();
+}
+stage.addEventListener("pointerup",endDrag);
+stage.addEventListener("pointercancel",endDrag);
+stage.addEventListener("dblclick",function(ev){
+  if(state.playing) return;
+  var pt=stagePoint(ev);
+  var hit=state.quads.some(function(q){return q.visible&&pointInQuad(pt,q.corners);});
+  if(!hit) addQuad(pt);
+});
+/* drag & drop files */
+stage.addEventListener("dragover",function(ev){ ev.preventDefault(); });
+stage.addEventListener("drop",function(ev){
+  ev.preventDefault();
+  if(state.playing) return;
+  pendingUploadQuadId=null;
+  handleFiles(ev.dataTransfer.files, stagePoint(ev));
+});
+document.addEventListener("paste",function(ev){
+  if(state.playing) return;
+  var files=[];
+  if(ev.clipboardData) Array.prototype.forEach.call(ev.clipboardData.files||[],function(f){files.push(f);});
+  if(files.length){ pendingUploadQuadId=null; handleFiles(files,null); }
+});
+
+/* ================= play / fullscreen ================= */
+var enteredFullscreenForPlay=false;
+function enterPlay(){
+  state.playing=true;
+  document.body.classList.add("playing");
+  $("projectMenu").classList.remove("show");
+  $("help").classList.remove("show");
+  enteredFullscreenForPlay=false;
+  if(!document.fullscreenElement&&document.documentElement.requestFullscreen){
+    var p=document.documentElement.requestFullscreen();
+    if(p&&p.then) p.then(function(){ enteredFullscreenForPlay=true; }).catch(function(){});
+  }
+}
+function exitPlay(){
+  if(!state.playing) return;
+  state.playing=false;
+  document.body.classList.remove("playing");
+  if(document.fullscreenElement&&document.exitFullscreen) document.exitFullscreen().catch(function(){});
+  renderOverlay();
+}
+document.addEventListener("fullscreenchange",function(){
+  if(!document.fullscreenElement&&state.playing&&enteredFullscreenForPlay){
+    enteredFullscreenForPlay=false;
+    exitPlay();
+  }
+  renderOverlay();
+});
+$("playBtn").addEventListener("click",enterPlay);
+$("fsBtn").addEventListener("click",function(){
+  if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+  else if(document.documentElement.requestFullscreen)
+    document.documentElement.requestFullscreen().catch(function(){ toast("Fullscreen was blocked here — Play still hides all controls."); });
+});
+
+/* ================= toast / hint ================= */
+var toastTimer=null;
+function toast(msg){
+  var t=$("toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){ t.classList.remove("show"); },3200);
+}
+var hintHidden=false;
+function hideHint(){
+  if(hintHidden) return; hintHidden=true;
+  $("hint").classList.add("gone");
+}
+setTimeout(hideHint,9000);
+
+/* ================= controls wiring ================= */
+function buildBuiltinGrid(){
+  var grid=$("builtinGrid");
+  BUILTINS.forEach(function(b){
+    var btn=document.createElement("button");
+    btn.className="bchip"; btn.dataset.builtin=b.id;
+    btn.title="Use "+b.label;
+    btn.innerHTML='<span class="thumb thumb-'+b.id+'"></span><span class="blab">'+b.label+"</span>";
+    btn.addEventListener("click",function(){
+      var q=sel(); if(!q){ toast("Add a quad first."); return; }
+      pushUndo();
+      releaseMedia(q.id);
+      q.source="builtin"; q.builtin=b.id; q.mediaName=""; q.mediaKind=""; q.mediaData=""; q.visible=true;
+      refreshAll(); scheduleSave();
+    });
+    grid.appendChild(btn);
+  });
+}
+function bindSlider(id,outId,prop,fmt){
+  var el=$(id);
+  var before=null;
+  el.addEventListener("pointerdown",function(){ before=snapshot(); });
+  el.addEventListener("focus",function(){ if(before===null) before=snapshot(); });
+  el.addEventListener("input",function(){
+    var q=sel(); if(!q) return;
+    q[prop]=parseFloat(el.value);
+    $(outId).textContent=fmt(q[prop]);
+    scheduleSave();
+  });
+  el.addEventListener("change",function(){
+    if(before!==null&&before!==snapshot()){
+      undoStack.push(before); if(undoStack.length>60) undoStack.shift();
+      redoStack=[]; syncUndoBtns();
+    }
+    before=null;
+  });
+}
+bindSlider("sSpeed","oSpeed","speed",function(v){return v.toFixed(2)+"×";});
+bindSlider("sScale","oScale","scale",function(v){return v.toFixed(2)+"×";});
+bindSlider("sRot","oRot","rotation",function(v){return Math.round(v)+"°";});
+bindSlider("sHue","oHue","hue",function(v){return Math.round(v)+"°";});
+bindSlider("sBright","oBright","brightness",function(v){return v.toFixed(2);});
+bindSlider("sOpacity","oOpacity","opacity",function(v){return Math.round(v*100)+"%";});
+$("effectSel").addEventListener("change",function(){
+  var q=sel(); if(!q) return; pushUndo(); q.effect=this.value; scheduleSave();
+});
+$("fitSel").addEventListener("change",function(){
+  var q=sel(); if(!q) return; pushUndo(); q.fit=this.value; scheduleSave();
+});
+$("colorIn").addEventListener("input",function(){
+  var q=sel(); if(!q) return;
+  q.color=this.value;
+  if(q.source!=="builtin"||q.builtin!=="solid"){
+    releaseMedia(q.id);
+    q.source="builtin"; q.builtin="solid"; q.mediaName=""; q.mediaKind=""; q.mediaData="";
+    renderQuadList(); syncInspector();
+  }
+  scheduleSave();
+});
+$("flipXBtn").addEventListener("click",function(){ var q=sel(); if(!q)return; pushUndo(); q.flipX=!q.flipX; syncInspector(); scheduleSave(); });
+$("flipYBtn").addEventListener("click",function(){ var q=sel(); if(!q)return; pushUndo(); q.flipY=!q.flipY; syncInspector(); scheduleSave(); });
+$("resetCornersBtn").addEventListener("click",squareQuad);
+$("centerBtn").addEventListener("click",centerQuad);
+$("frontBtn").addEventListener("click",function(){ moveLayer(1); });
+$("backBtn").addEventListener("click",function(){ moveLayer(-1); });
+$("addBtn").addEventListener("click",function(){ addQuad(null); });
+$("dupBtn").addEventListener("click",duplicateQuad);
+$("dupBtn2").addEventListener("click",duplicateQuad);
+$("delBtn").addEventListener("click",deleteQuad);
+$("delBtn2").addEventListener("click",deleteQuad);
+$("undoBtn").addEventListener("click",doUndo);
+$("redoBtn").addEventListener("click",doRedo);
+$("snapBtn").addEventListener("click",function(){
+  state.snap=!state.snap;
+  this.classList.toggle("on",state.snap);
+  this.setAttribute("aria-pressed",state.snap?"true":"false");
+  toast(state.snap?"Snap on":"Snap off — free placement");
+});
+$("uploadBtn").addEventListener("click",function(){ openFilePicker(null); });
+$("fileIn").addEventListener("change",function(){ handleFiles(this.files,null); });
+$("collapseBtn").addEventListener("click",function(){
+  var panel=$("panel");
+  panel.classList.toggle("collapsed");
+  var collapsed=panel.classList.contains("collapsed");
+  this.textContent=collapsed?"▴":"▾";
+  this.setAttribute("aria-expanded",collapsed?"false":"true");
+  document.body.classList.toggle("panel-open",!collapsed);
+});
+$("helpBtn").addEventListener("click",function(){ $("help").classList.add("show"); });
+$("menuHelpBtn").addEventListener("click",function(){
+  $("projectMenu").classList.remove("show");
+  $("help").classList.add("show");
+});
+$("helpClose").addEventListener("click",function(){ $("help").classList.remove("show"); });
+$("help").addEventListener("click",function(ev){ if(ev.target===this) this.classList.remove("show"); });
+
+/* project name = rename current project (autosaves under new name) */
+var nameBefore=null;
+$("projectName").addEventListener("focus",function(){ nameBefore=state.project; this.select(); });
+$("projectName").addEventListener("change",function(){
+  var name=this.value.trim()||"Untitled project";
+  this.value=name;
+  if(name===state.project) return;
+  var store=loadStore();
+  if(store.projects[name]&&name!==nameBefore){
+    toast("A project named “"+name+"” already exists — opening it instead.");
+    restoreProject(name,store.projects[name]);
+    return;
+  }
+  if(nameBefore&&store.projects[nameBefore]) delete store.projects[nameBefore];
+  try{ localStorage.setItem(LS_KEY,JSON.stringify(store)); }catch(e){}
+  state.project=name;
+  persist();
+  toast("Project renamed to “"+name+"”");
+});
+$("projectName").addEventListener("keydown",function(ev){
+  if(ev.key==="Enter") this.blur();
+  ev.stopPropagation();
+});
+
+/* ================= projects menu ================= */
+function renderProjectList(){
+  var store=loadStore();
+  var list=$("projectList"); list.innerHTML="";
+  var names=Object.keys(store.projects).sort(function(a,b){
+    return (store.projects[b].savedAt||0)-(store.projects[a].savedAt||0);
+  });
+  if(names.indexOf(state.project)<0) names.unshift(state.project);
+  names.forEach(function(name){
+    var row=document.createElement("div");
+    row.className="proj"+(name===state.project?" cur":"");
+    var btn=document.createElement("button");
+    btn.className="pname";
+    btn.textContent=(name===state.project?"● ":"")+name;
+    btn.addEventListener("click",function(){
+      persist();
+      var s=loadStore();
+      if(s.projects[name]) restoreProject(name,s.projects[name]);
+      $("projectMenu").classList.remove("show");
+      toast("Opened “"+name+"”");
+    });
+    row.appendChild(btn);
+    var meta=document.createElement("span");
+    meta.className="pmeta";
+    var p=store.projects[name];
+    meta.textContent=p?((p.quads||[]).length+" quads"):"";
+    row.appendChild(meta);
+    if(name!==state.project){
+      var del=document.createElement("button");
+      del.className="hbtn danger"; del.textContent="🗑"; del.title="Delete project "+name;
+      del.addEventListener("click",function(){
+        var s=loadStore(); delete s.projects[name];
+        try{ localStorage.setItem(LS_KEY,JSON.stringify(s)); }catch(e){}
+        renderProjectList();
+        toast("Deleted “"+name+"”");
+      });
+      row.appendChild(del);
+    }
+    list.appendChild(row);
+  });
+}
+$("projectsBtn").addEventListener("click",function(ev){
+  ev.stopPropagation();
+  persist();
+  renderProjectList();
+  $("projectMenu").classList.toggle("show");
+});
+document.addEventListener("click",function(ev){
+  var menu=$("projectMenu");
+  if(menu.classList.contains("show")&&!menu.contains(ev.target)) menu.classList.remove("show");
+});
+$("newProjectBtn").addEventListener("click",function(){
+  persist();
+  var store=loadStore();
+  var base="Project ", n=Object.keys(store.projects).length+1, name=base+n;
+  while(store.projects[name]){ n++; name=base+n; }
+  stopAllMedia();
+  state.project=name;
+  state.quads=[defaultQuad(0.5,0.38,0.46,0.32,"waves")];
+  state.selectedId=state.quads[0].id;
+  $("projectName").value=name;
+  undoStack=[]; redoStack=[];
+  refreshAll(); persist();
+  $("projectMenu").classList.remove("show");
+  toast("New project “"+name+"”");
+});
+$("saveAsBtn").addEventListener("click",function(){
+  var store=loadStore();
+  var name=state.project+" copy", n=2;
+  while(store.projects[name]){ name=state.project+" copy "+n; n++; }
+  state.project=name;
+  $("projectName").value=name;
+  persist();
+  renderProjectList();
+  toast("Saved as “"+name+"”");
+});
+function downloadBlob(blob,filename){
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download=filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },800);
+}
+$("exportBtn").addEventListener("click",function(){
+  persist();
+  var data={app:"projection-mapping-studio-peet",version:1,project:state.project,
+    quads:state.quads.map(serializeQuad),selectedId:state.selectedId,exportedAt:new Date().toISOString()};
+  downloadBlob(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),
+    state.project.replace(/[^\w\- ]+/g,"").trim().replace(/\s+/g,"-").toLowerCase()+".json");
+  toast("Project JSON downloaded");
+});
+$("importBtn").addEventListener("click",function(){ $("importIn").value=""; $("importIn").click(); });
+$("importIn").addEventListener("change",function(){
+  var file=this.files[0]; if(!file) return;
+  var reader=new FileReader();
+  reader.onload=function(){
+    try{
+      var data=JSON.parse(reader.result);
+      if(!data||!Array.isArray(data.quads)) throw new Error("bad file");
+      persist();
+      restoreProject(data.project||"Imported project",{quads:data.quads,selectedId:data.selectedId});
+      persist();
+      $("projectMenu").classList.remove("show");
+      toast("Imported “"+state.project+"”");
+    }catch(e){ toast("That file is not a project export."); }
+  };
+  reader.readAsText(file);
+});
+$("downloadAppBtn").addEventListener("click",function(){
+  var clone=document.documentElement.cloneNode(true);
+  clone.querySelector("body").classList.remove("playing");
+  var pins=clone.querySelector("#pins"); if(pins) pins.innerHTML="";
+  var outlines=clone.querySelector("#outlines"); if(outlines) outlines.innerHTML="";
+  var grid=clone.querySelector("#builtinGrid"); if(grid) grid.innerHTML="";
+  var ql=clone.querySelector("#quadList"); if(ql) ql.innerHTML="";
+  var pl=clone.querySelector("#projectList"); if(pl) pl.innerHTML="";
+  var mi=clone.querySelector("#mediaInfo"); if(mi){ mi.innerHTML=""; mi.className=""; }
+  var menu=clone.querySelector("#projectMenu"); if(menu) menu.classList.remove("show");
+  var help=clone.querySelector("#help"); if(help) help.classList.remove("show");
+  var hint=clone.querySelector("#hint"); if(hint) hint.classList.remove("gone");
+  var html="<!doctype html>\n"+clone.outerHTML;
+  downloadBlob(new Blob([html],{type:"text/html"}),"projection-mapping-studio.html");
+  toast("One-file app downloaded — host it anywhere, no watermark");
+});
+
+/* ================= keyboard ================= */
+document.addEventListener("keydown",function(ev){
+  var tag=(ev.target&&ev.target.tagName)||"";
+  if(tag==="INPUT"&&ev.target.type==="text") return;
+  if(ev.key==="Escape"){
+    if($("help").classList.contains("show")){ $("help").classList.remove("show"); return; }
+    if($("projectMenu").classList.contains("show")){ $("projectMenu").classList.remove("show"); return; }
+    if(state.playing){ exitPlay(); return; }
+  }
+  if(state.playing) return;
+  var mod=ev.ctrlKey||ev.metaKey;
+  if(mod&&ev.key.toLowerCase()==="z"){ ev.preventDefault(); if(ev.shiftKey) doRedo(); else doUndo(); return; }
+  if(mod&&ev.key.toLowerCase()==="s"){ ev.preventDefault(); persist(); toast("Saved ✓"); return; }
+  if(tag==="SELECT"||tag==="TEXTAREA") return;
+  var q=sel();
+  if(ev.key==="Tab"&&q){
+    ev.preventDefault();
+    state.activeCorner=(state.activeCorner+(ev.shiftKey?3:1))%4;
+    renderOverlay();
+    return;
+  }
+  if(ev.key.indexOf("Arrow")===0&&q){
+    ev.preventDefault();
+    var step=(ev.shiftKey?10:1);
+    var dx=0,dy=0;
+    if(ev.key==="ArrowLeft") dx=-step/stage.clientWidth;
+    if(ev.key==="ArrowRight") dx=step/stage.clientWidth;
+    if(ev.key==="ArrowUp") dy=-step/stage.clientHeight;
+    if(ev.key==="ArrowDown") dy=step/stage.clientHeight;
+    if(ev.altKey){
+      q.corners=q.corners.map(function(p){return [clamp(p[0]+dx,0,1),clamp(p[1]+dy,0,1)];});
+    }else{
+      var p=q.corners[state.activeCorner];
+      q.corners[state.activeCorner]=[clamp(p[0]+dx,0,1),clamp(p[1]+dy,0,1)];
+    }
+    renderOverlay(); scheduleSave();
+    return;
+  }
+  if(ev.key==="Delete"||ev.key==="Backspace"){ if(tag!=="INPUT"){ ev.preventDefault(); deleteQuad(); } return; }
+  if(ev.key.toLowerCase()==="d"&&!mod){ duplicateQuad(); return; }
+  if(ev.key.toLowerCase()==="h"&&!mod){ $("collapseBtn").click(); return; }
+  if(ev.key.toLowerCase()==="p"&&!mod){ enterPlay(); return; }
+});
+window.addEventListener("resize",renderOverlay);
+window.addEventListener("orientationchange",function(){ setTimeout(renderOverlay,120); });
+
+/* ================= init ================= */
+buildBuiltinGrid();
+initGL();
+(function init(){
+  var store=loadStore();
+  if(store.current&&store.projects[store.current]&&(store.projects[store.current].quads||[]).length){
+    restoreProject(store.current,store.projects[store.current]);
+  }else{
+    var q1=defaultQuad(0.315,0.40,0.47,0.44,"waves");
+    var q2=defaultQuad(0.775,0.40,0.31,0.36,"contour");
+    if(window.innerWidth<620){
+      /* keep every starter pin clear of the bottom panel on phones */
+      q1.corners=[[0.07,0.155],[0.53,0.14],[0.54,0.405],[0.06,0.42]];
+      q2.corners=[[0.60,0.175],[0.94,0.16],[0.93,0.39],[0.61,0.405]];
+    }else{
+      q1.corners=[[0.085,0.185],[0.545,0.165],[0.555,0.615],[0.075,0.635]];
+      q2.corners=[[0.625,0.235],[0.925,0.215],[0.915,0.575],[0.635,0.595]];
+    }
+    state.quads=[q1,q2];
+    state.selectedId=q1.id;
+    state.project=store.current||"My first frame";
+    $("projectName").value=state.project;
+    refreshAll();
+    persist();
+  }
+  document.body.classList.add("panel-open");
+  if(window.innerWidth<620){
+    /* start with panel open so upload is obvious, quads sit above it */
+  }
+  syncUndoBtns();
+  renderOverlay();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
